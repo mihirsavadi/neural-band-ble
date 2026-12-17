@@ -10,7 +10,7 @@ one-time setup it needs no internet.
 - [What works](#what-works)
 - [Why the phone? Other ways to connect](#why-the-phone-other-ways-to-connect)
 - [Build on it](#build-on-it): Python, recordings
-- [Protocol notes](#protocol-notes)
+- [Protocol notes](#protocol-notes), and the full reference in [PROTOCOL.md](PROTOCOL.md)
 
 ## Every day
 
@@ -75,10 +75,10 @@ and Windows 11.
 | Wrist view and air drawing directions | Follow 896kb's measurements; not yet checked on this band |
 | Older firmware (scheme 3) | Offline tests only |
 
-**The open problem is EMG loss.** The decoder is about 600 times faster than needed and the signal was strong
-(-49 to -64 dBm). Records arrive about seven at a time, every 75-135 ms, and the band always moves the link back
-to 15 ms slots. Our guess, not proven, is that too little data is sent per slot. On a Mac, neural-band-poc lost
-9-38% in some sessions, and kektobiologist's version lost none in others, so clean data is possible.
+**The open problem is EMG loss.** The band itself throws data away, in blocks, before encrypting it: it looks like
+its send queue fills because the link drains too slowly. Others have recorded minutes of EMG with nothing lost on a
+Mac and on Linux, so clean data is possible. We don't know yet whether the phone or our newer firmware is the limit.
+Details: [PROTOCOL.md](PROTOCOL.md#17-raw-emg-loss).
 
 ## Why the phone? Other ways to connect
 
@@ -103,6 +103,7 @@ phone.
 | `neural_band.py` | The protocol, and a command line. Start here |
 | `dashboard.py`, `dashboard.html` | The live page and its small local server |
 | `bridges/android-bridge/` | Band Bridge, the phone app. It only passes encrypted bytes and holds no key |
+| `PROTOCOL.md` | The full protocol reference |
 | `test_neural_band.py` | Tests against a simulated band: `python -m unittest test_neural_band` |
 
 ```sh
@@ -143,7 +144,8 @@ and `ANDROID_HOME` to the SDK:
 
 ## Protocol notes
 
-Worked out by the people credited below. **Live** means we have also seen it on our band.
+The short version. **[PROTOCOL.md](PROTOCOL.md) is the full reference**: every known message and field, where each fact
+comes from, and whether we have seen it. **Live** here means we have seen it on our band.
 
 | Layer | What to know |
 |---|---|
@@ -157,7 +159,8 @@ Worked out by the people credited below. **Live** means we have also seen it on 
 | Handwriting | Needs firmware build 64+. 100 scores per frame; the symbol table is in band-core's `handwriting.rs`. Not implemented here |
 | Firmware | Updates can't be undone: the band refuses older versions |
 
-Our sources disagree on the order of the orientation values. We use w, x, y, z, as band-core does.
+Our sources disagree on the order of the orientation values. We use w, x, y, z, which kinesis checked by measuring arm
+positions.
 
 ## Credits
 
@@ -165,6 +168,8 @@ Our sources disagree on the order of the orientation values. We use w, x, y, z, 
 - [896kb](https://gitlab.com/896kb): band-core and Air Gestures, including newer firmware and the motion axes
 - [kektobiologist](https://github.com/kektobiologist): vibration, handwriting and gesture-learning experiments
 - David Ljung Madison Stellar: firmware updates and handwriting in Air Gestures
+- [iinsaane](https://github.com/iinsaane/neural-band-poc/tree/contrib/native-dashboard): message and stream names, and clean EMG on Linux
+- [macedonga](https://github.com/macedonga/visor): message framing and motion units, in Visor
 - [zhuowei](https://github.com/zhuowei/Starcruiser-mac): the AirShield and DataX groundwork
 
 Licenses: [NOTICE.md](NOTICE.md). Not affiliated with Meta.
