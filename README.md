@@ -4,6 +4,7 @@ Use a Meta Neural Band you own with your PC: live motion, gestures and raw muscl
 glasses. Data goes from the band to an Android phone over Bluetooth, then to the PC over USB. After the
 one-time setup it needs no internet.
 
+- **[STATUS.md](STATUS.md): where the project stands and what to do next**
 - [Every day](#every-day): start the dashboard
 - [First-time setup](#first-time-setup): do this once
 - [If something goes wrong](#if-something-goes-wrong)
@@ -104,6 +105,7 @@ phone.
 | `dashboard.py`, `dashboard.html` | The live page and its small local server |
 | `bridges/android-bridge/` | Band Bridge, the phone app. It only passes encrypted bytes and holds no key |
 | `PROTOCOL.md` | The full protocol reference |
+| `STATUS.md` | Where the project stands, and the next step |
 | `hci_log.py` | Reads an Android Bluetooth log, to find out why EMG is lost |
 | `test_neural_band.py`, `test_hci_log.py` | Tests, no band needed: `python -m unittest` |
 

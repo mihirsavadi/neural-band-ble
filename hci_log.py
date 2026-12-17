@@ -201,7 +201,7 @@ def slots(times, interval):
 
 def report(log, skip=2.0):
     if not log.bands:
-        return "no band channel in this log (was Bluetooth restarted after turning the log on?)"
+        return "no band channel in this log (reboot the phone after turning the log on)"
     link = log.bands[-1]
     if not link.frames:
         return "the band's channel opened, but no data followed (is the log set to Enabled, not Filtered?)"

@@ -273,13 +273,13 @@ Send an empty field 3. The reply's field 4 holds:
 | 2 | Firmware revision | Ours: `1182cad10349+` |
 | 3 | Software revision, the build number | Ours: `1107599527` |
 | 4 | Hardware revision | Ours: `PVT_SPARE_1` |
-| 5 | Model in use now: `cc_od_…` for gestures, `ia_od_…` when in standby | Others [BC]; II names it "model number" |
+| 5 | Model in use now: `cc_od_…` for gestures, `ia_od_…` when in standby | `cc_od_…` Ours; standby Others [BC]. II names it "model number" |
 | 6 | Serial number. Personal, so don't log it | Others |
 | 7, 8 | EMG and motion sample rates? | Others [KL] |
 | 9 | Model id | Schema |
 | 10 | All model ids, repeated | Ours |
 | 13, 14 | Release branch, second software revision | Schema |
-| 15 | Input protocol version. 2 or more allows the newer stream request | Others [VI] |
+| 15 | Input protocol version. 2 or more allows the newer stream request | Others [VI]. Our band doesn't send it |
 | 18 | Two more model ids, perhaps waiting for an update? | Others [KL] |
 
 Models on our band: `cc_od_resetlstm_F1017719999_260108` (gestures), `ia_od_F1068590897_260418` (wake),
@@ -293,10 +293,10 @@ Send an empty field 2. The answer is in reply field **3**, then **1**.
 |---|---|---|---|
 | 1 | int | Percent | Ours |
 | 2 | int | Charging, 0 or 1. Missing means unknown | Ours |
-| 3 | float | Temperature, °C | Others [KL, BA, VI] |
-| 4 | int | Millivolts | Others |
-| 5 | signed int | Milliamps. BA saw a negative value while charging | Others |
-| 6 | int | Seconds counter. VI calls it a clock, KL uptime | Others |
+| 3 | float | Temperature, °C | Ours: 31.05; meaning from KL, BA, VI |
+| 4 | int | Millivolts | Ours: 4268 |
+| 5 | signed int | Milliamps. BA saw a negative value while charging | Ours: 11 |
+| 6 | int | Seconds counter. VI calls it a clock, KL uptime | Ours |
 
 ## 9. Streams
 
@@ -559,7 +559,10 @@ EMG needs about 36 kB/s as it arrives. On our phone 23 to 60% is lost. What we k
 - **The drain rate explains the amount.** Our better runs got 7 messages (1,974 bytes) about every 75 ms, or 26 kB/s. That is 73% of
   what is needed, and those runs lost 23 to 28%.
 - **It is not the band skipping Bluetooth slots.** It may skip 4 of 5 in many connections, but runs where it could skip
-  none lost just as much.
+  none lost just as much. The phone's log also shows no subrating (an agreed "use 1 slot in 5").
+- **The phone asks for pieces of at most 251 bytes** (its log: `Limiting MPS to one buffer size - 251`), and the band may send radio
+  packets of up to 251 bytes. A full piece with its 4-byte header is 255, so each may need two packets. This is our main suspect,
+  **not proven**: we haven't seen the packets yet.
 
 | Who | Link | Result |
 |---|---|---|
@@ -568,8 +571,8 @@ EMG needs about 36 kB/s as it arrives. On our phone 23 to 60% is lost. What we k
 | KB, newer firmware (pipeline 1) | Mac | 17,777 messages, **none lost**; three 4-minute sessions with motion lost 0, 2 and 0 |
 | CB, revision `297b870dc9be+` | Mac | 9%, 23% and 38% lost |
 
-So clean EMG is possible. We don't yet know whether the phone or our newer firmware is the limit. Next tests: record Android's
-Bluetooth HCI log during an EMG run, to see packet sizes and flow-control credits, then try the same band from Linux. The combined
+So clean EMG is possible. We don't yet know whether the phone or our newer firmware is the limit. The next tests are in
+[STATUS.md](STATUS.md). The combined
 EMG and motion stream (flag 17) and the newer stream request are untried.
 
 Meta's iOS app contains a decoder for **compressed** EMG [CB]. Nobody has found how to ask a band for it. Setting **42.10**
