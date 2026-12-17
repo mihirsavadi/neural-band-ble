@@ -2,6 +2,9 @@
 *air-gestures-band*.json
 owner*.key
 captures/
+# Bluetooth logs hold keys and addresses of every device the phone used
+btsnoop*
+bugreport*
 __pycache__/
 *.pyc
 build/

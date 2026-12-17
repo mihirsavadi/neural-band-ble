@@ -104,7 +104,8 @@ phone.
 | `dashboard.py`, `dashboard.html` | The live page and its small local server |
 | `bridges/android-bridge/` | Band Bridge, the phone app. It only passes encrypted bytes and holds no key |
 | `PROTOCOL.md` | The full protocol reference |
-| `test_neural_band.py` | Tests against a simulated band: `python -m unittest test_neural_band` |
+| `hci_log.py` | Reads an Android Bluetooth log, to find out why EMG is lost |
+| `test_neural_band.py`, `test_hci_log.py` | Tests, no band needed: `python -m unittest` |
 
 ```sh
 python neural_band.py info
@@ -134,6 +135,9 @@ means lost data) and `t_us` is the band's clock.
 | `gesture` | `finger`, `action`, `derived` |
 | `gyro` | `xyz`, about 0.07 degrees per second per count |
 | `quat` | `q`, read as w, x, y, z |
+| `device` | `build`, `model` (in use when you connected), `models`, `protocol` |
+| `battery` | `percent`, `charging`, `celsius`, `millivolts`, `milliamps`, `seconds`. The last four follow other projects' notes |
+| `log`, `update` | The band's own log lines (`text`), and other messages it sends unasked (`hex`) |
 | `emg` | `raw`: base64, 16 samples x 8 sensors, unsigned 16-bit little-endian, 2048 samples a second |
 
 ### Build the bridge

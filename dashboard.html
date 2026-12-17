@@ -124,9 +124,17 @@ const handlers = {
     buttons();
   },
   streams(e) { on = e.on; buttons(); },
-  battery(e) { facts.battery = `Battery ${e.percent}%${e.charging ? ", charging" : ""}`; showFacts(); },
+  battery(e) {
+    const more = [e.charging && "charging", e.celsius != null && `${e.celsius.toFixed(1)} °C`,
+      e.millivolts != null && `${(e.millivolts / 1000).toFixed(2)} V`, e.milliamps != null && `${e.milliamps} mA`];
+    facts.battery = [`Battery ${e.percent}%`, ...more.filter(Boolean)].join(", "); showFacts();
+  },
   rssi(e) { facts.rssi = `Signal ${e.dbm} dBm`; showFacts(); },
-  device(e) { facts.build = `Firmware ${e.build}`; showFacts(); },
+  device(e) {
+    facts.build = [`Firmware ${e.build}`, e.model && `Model ${e.model}`, e.protocol != null && `Protocol ${e.protocol}`]
+      .filter(Boolean).join(" · ");
+    showFacts();
+  },
   notice(e) { toast(e.text); },
   recording(e) { if (recording && !e.path) toast("Saved to " + recording); recording = e.path; buttons(); },
   gesture, gyro, quat, emg,

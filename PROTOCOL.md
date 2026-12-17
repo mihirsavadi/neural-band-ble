@@ -150,7 +150,8 @@ payload          usually protobuf
   on `channel & 0x80ff` (**Ours**), but acknowledge on the raw number with bit 15 cleared.
 - Skip one unreadable message instead of dropping the link. The record it came in was genuine [BC].
 - Newer firmware can send a reply without words after a log or error message on the same channel. BA treats a wordless
-  message there with fields **1** and **2** as a reply. `neural_band.py` does not handle this yet.
+  message there with fields **1** and **2** as a reply. `neural_band.py` does too, if **2** is a result code (0 to 5). Tested
+  offline only.
 
 **General error codes** (low 16 bits of a tag 3 word), from the band's own library [CB]:
 

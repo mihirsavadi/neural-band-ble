@@ -71,6 +71,17 @@ class Vectors(unittest.TestCase):
         self.assertEqual((loss.seq_missing, loss.time_missing), (1, 1))
 
 
+    def test_what_counts_as_a_reply(self):
+        reply = nb.pb_int(1, 7) + nb.pb_int(2, 1)
+        sample = nb.pb_int(1, 3) + nb.pb_int(2, 5_000_000) + nb.pb_bytes(3, bytes(6))
+        self.assertTrue(nb._is_reply(reply))
+        for other in (LOG_LINE, sample, b"", b"\x07garbled", nb.pb_int(1, 7)):
+            self.assertFalse(nb._is_reply(other))
+
+
+LOG_LINE = nb.pb_bytes(3, nb.pb_bytes(1, b"[00:01] <inf> test: hello\n"))
+
+
 class FakeBand(threading.Thread):
     """A bridge with a band behind it, for one connection."""
 
@@ -161,7 +172,7 @@ class FakeBand(threading.Thread):
         elif channel == 3 | b:
             assert words == [0x03001000]
         elif channel == 0x8003:
-            info = nb.pb_bytes(2, b"abc+") + nb.pb_bytes(3, b"1234") + nb.pb_bytes(10, b"m1") + nb.pb_bytes(10, b"m2")
+            info = nb.pb_bytes(2, b"abc+") + nb.pb_bytes(3, b"1234") + nb.pb_bytes(5, b"m1") + nb.pb_int(15, 2) + nb.pb_bytes(10, b"m1") + nb.pb_bytes(10, b"m2")
             self.reply(3, (nb.RPC_RESPONSE,), nb.pb_int(1, 1) + nb.pb_int(2, 1) + nb.pb_bytes(4, info))
         elif channel == 0x8005:
             request, control = fields[1][0], nb.pb_parse(fields[4][0])
@@ -183,11 +194,16 @@ class FakeBand(threading.Thread):
             request = fields[1][0]
             self.requests.append(fields)
             emg = b"".join(nb.pb_int(k, v) for k, v in ((1, 2048), (2, 8), (4, 16), (5, 16), (10, 0)))
-            self.reply(6, (nb.RPC_RESPONSE,), nb.pb_int(1, request) + nb.pb_int(2, 1)
+            # Newer firmware: after a log line the answer comes without words.
+            self.reply(6, (nb.BAND_UPDATE,), LOG_LINE)
+            self.reply(6, (), nb.pb_int(1, request) + nb.pb_int(2, 1)
                        + nb.pb_bytes(6, nb.pb_int(10, 0) + nb.pb_bytes(42, emg)))
         elif channel == 0x8008:
-            self.reply(8, (nb.RPC_RESPONSE,), nb.pb_int(1, fields[1][0]) + nb.pb_int(2, 1)
-                       + nb.pb_bytes(3, nb.pb_bytes(1, nb.pb_int(1, 88) + nb.pb_int(2, 0))))
+            self.reply(8, (0x0300C002,))  # the same after an error
+            self.reply(8, (), nb.pb_int(1, fields[1][0]) + nb.pb_int(2, 1)
+                       + nb.pb_bytes(3, nb.pb_bytes(1, nb.pb_int(1, 88) + nb.pb_int(2, 0) + nb.varint(3 << 3 | 5)
+                                                    + struct.pack("<f", 32.45) + nb.pb_int(4, 4357)
+                                                    + nb.pb_int(5, (1 << 64) - 14) + nb.pb_int(6, 337940))))
 
 
 class Sessions(unittest.TestCase):
@@ -220,7 +236,10 @@ class Sessions(unittest.TestCase):
                 self.assertEqual((session.scheme, session.band_verified), (scheme, True))
                 self.assertEqual(kinds["device"][0]["models"], ["m1", "m2"])
                 self.assertEqual(kinds["config"][0]["hand"], "right")
-                self.assertEqual(kinds["battery"][0], {"type": "battery", "percent": 88, "charging": False})
+                self.assertEqual((kinds["device"][0]["model"], kinds["device"][0]["protocol"]), ("m1", 2))
+                self.assertEqual(kinds["battery"], [{"type": "battery", "percent": 88, "charging": False, "celsius": 32.45,
+                                                     "millivolts": 4357, "milliamps": -14, "seconds": 337940}])
+                self.assertEqual(kinds["log"][0]["text"], "[00:01] <inf> test: hello")
                 gesture = kinds["gesture"][0]
                 self.assertEqual((gesture["finger"], gesture["action"], gesture["derived"]), ("index", "tap", "singleTap"))
                 self.assertEqual(kinds["gyro"][0]["xyz"], (1, -2, 3))

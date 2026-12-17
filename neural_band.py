@@ -35,6 +35,7 @@ MSG_DATA, MSG_JSON = 1, 2
 SERVICE_OPEN = (0x8100CE56, 0x02000314)
 RPC_RESPONSE = 0x02000315
 SERVICE_REJECTED = 0x0300C001
+BAND_UPDATE = 0x02000316  # unasked: the band's own log lines, stream changes and so on
 LINK_SETUP = 0x02001000
 RAW_EMG, INFERENCE, GESTURE = 0x0200020A, 0x0200020C, 0x0200020D
 GYRO, QUAT = 0x0200020F, 0x02000212
@@ -329,6 +330,21 @@ class Owner:
 
 # ----------------------------------------------------------------- session
 
+def _is_reply(payload):
+    """A request id and a result code (0-5)? A log line has neither; a sample's field 2 is a timestamp."""
+    try:
+        fields = pb_parse(payload)
+        return 1 in fields and geti(fields, 2, -1) in range(6)
+    except BadMessage:
+        return False
+
+
+def _optional(fields, number, kind=int):
+    """A field we only display, so an odd type reads as None instead of failing."""
+    value = fields.get(number, [None])[-1]
+    return value if isinstance(value, kind) else None
+
+
 def _name(table, value):
     return table[value] if value < len(table) else f"unknown:{value}"
 
@@ -477,6 +493,10 @@ class Session:
         kind = self.types.get(channel)
         if kind is None:
             return b"", []
+        # Newer firmware logs on the channels it answers on, and may then answer without words.
+        if (not words and self.stage != "trust" and (kind == BAND_UPDATE or kind >> 24 == 3)
+                and _is_reply(payload)):
+            kind = RPC_RESPONSE
         if self.stage == "trust":
             return self._trust(raw_channel, channel, kind, payload), []
         if self.stage == "info" and channel & 0x7FFF == 3:
@@ -526,7 +546,7 @@ class Session:
 
         event = {"type": "device", "scheme": self.scheme, "band_verified": self.band_verified,
                  "revision": "".join(text(2)), "build": "".join(text(3)), "stage": "".join(text(4)),
-                 "models": text(10)}
+                 "model": "".join(text(5)), "models": text(10), "protocol": _optional(info, 15)}
         self.stage = "streaming"
         # EMG is only requested once the config read shows a layout we can decode.
         first = [n for n in self.streams if n != "emg"]
@@ -545,6 +565,12 @@ class Session:
             return b"", [{"type": "rejected", "channel": channel}]
         if kind == RPC_RESPONSE:
             return self._reply(channel, pb_parse(payload))
+        if kind == BAND_UPDATE:
+            fields = pb_parse(payload)
+            if 3 in fields:
+                line = getb(pb_parse(getb(fields, 3)), 1).decode("utf-8", "replace").rstrip()
+                return b"", [{"type": "log", "channel": channel, "text": line}]
+            return b"", [{"type": "update", "channel": channel, "hex": payload.hex()}]
         if self.stage == "stopping" or kind not in (RAW_EMG, INFERENCE, GESTURE, GYRO, QUAT):
             return b"", []
         fields = pb_parse(payload)
@@ -586,8 +612,15 @@ class Session:
             return b"", [{"type": "reply", "request": request, "ok": status == 1}]
         if channel == 8 and status == 1:
             data = pb_parse(getb(pb_parse(getb(fields, 3)), 1))
+            celsius, milliamps = _optional(data, 3, bytes), _optional(data, 5)
+            if milliamps is not None:  # a negative int32 travels as 64-bit two's complement
+                milliamps = (milliamps + (1 << 63)) % (1 << 64) - (1 << 63)
             return b"", [{"type": "battery", "percent": geti(data, 1),
-                          "charging": bool(geti(data, 2)) if 2 in data else None}]
+                          "charging": bool(geti(data, 2)) if 2 in data else None,
+                          "celsius": round(struct.unpack("<f", celsius)[0], 2)
+                          if celsius and len(celsius) == 4 else None,
+                          "millivolts": _optional(data, 4), "milliamps": milliamps,
+                          "seconds": _optional(data, 6)}]
         return b"", []
 
     def _config(self, config):
@@ -762,10 +795,10 @@ DEFAULT_KEY = Path.home() / ".neural-band" / "air-gestures-band.json"
 
 
 def adb(*arguments):
-    """Run adb; its error text, or "" when it worked or adb isn't installed."""
+    """Run adb on the USB phone; its error text, or "" when it worked or adb isn't installed."""
     sdk = Path(os.environ.get("LOCALAPPDATA", "")) / "Android/Sdk/platform-tools/adb.exe"
     try:
-        result = subprocess.run([str(sdk) if sdk.exists() else "adb", *arguments],
+        result = subprocess.run([str(sdk) if sdk.exists() else "adb", "-d", *arguments],
                                 capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return ""
