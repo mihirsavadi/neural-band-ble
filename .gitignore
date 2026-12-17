@@ -1,0 +1,10 @@
+# secrets: anyone holding the owner key controls the band
+*air-gestures-band*.json
+owner*.key
+captures/
+__pycache__/
+*.pyc
+build/
+.gradle/
+local.properties
+*.apk

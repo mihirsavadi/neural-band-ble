@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neural Band</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light; --page:#f5f5f4; --surface:#fff; --line:#e3e3e1; --ink:#191919; --ink2:#666;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --good:#008a17; --warn:#b36b00; --bad:#c62f30; --skin:#c9d7e8; --skin2:#93aecd; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page:#101010; --surface:#191919; --line:#303030;
+  --ink:#efefef; --ink2:#9c9c9c; --s1:#338ced; --s2:#e76624; --s3:#00a888; --good:#0aac23; --warn:#d28e05; --bad:#eb6263;
+  --skin:#3d5570; --skin2:#5d7fa6; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--page); color:var(--ink); font:14px/1.45 system-ui, sans-serif; }
+header { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; padding:12px 18px; background:var(--surface); border-bottom:1px solid var(--line); }
+h1 { font-size:17px; margin:0; } h2 { font-size:14px; margin:0; }
+#status { display:flex; align-items:center; gap:7px; flex:1 1 240px; min-width:0; overflow-wrap:anywhere; }
+#dot { width:10px; height:10px; border-radius:50%; background:var(--ink2); flex:none; }
+#facts { color:var(--ink2); }
+button, input { font:inherit; color:inherit; background:var(--surface); border:1px solid var(--line); border-radius:7px; padding:6px 12px; }
+button { cursor:pointer; } button:hover { border-color:var(--ink2); } button:disabled { opacity:.45; cursor:default; }
+button[aria-pressed=true], button.main { background:var(--ink); color:var(--surface); border-color:var(--ink); }
+:focus-visible { outline:2px solid var(--s1); outline-offset:2px; }
+#label { width:150px; }
+main { display:grid; gap:12px; padding:12px 18px; grid-template-columns:minmax(230px,1fr) minmax(0,2.3fr) minmax(210px,1fr); max-width:1700px; margin:auto; }
+section { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px 14px; min-width:0; }
+.top { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; min-height:34px; margin-bottom:8px; } .top h2 { flex:1; }
+canvas { display:block; width:100%; } .wide { grid-column:1/-1; }
+.note { color:var(--ink2); font-size:12.5px; margin:6px 0 0; } .top .note { margin:0; }
+#big { font-size:24px; font-weight:600; margin:0 0 8px; min-height:34px; }
+#log { list-style:none; margin:0; padding:0; height:310px; overflow:auto; } #log li { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid var(--line); }
+#log time { color:var(--ink2); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.key { display:inline-flex; align-items:center; gap:5px; font-variant-numeric:tabular-nums; } .key i { width:14px; height:3px; border-radius:2px; } .key b { min-width:34px; text-align:right; }
+#toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--ink); color:var(--surface); padding:9px 15px; border-radius:8px; max-width:90vw; overflow-wrap:anywhere; }
+@media (max-width:1000px) { main { grid-template-columns:minmax(0,1fr); } #log { height:180px; } }
+</style>
+<header>
+  <h1>Neural Band</h1>
+  <div id="status" role="status"><span id="dot"></span><span id="text">Starting</span></div>
+  <span id="facts"></span>
+  <button id="connect" class="main">Connect</button>
+  <button id="muscle" aria-pressed="false">Muscle data</button>
+  <button id="buzz">Buzz</button>
+  <input id="label" placeholder="Recording name" aria-label="Recording name" maxlength="60">
+  <button id="record" aria-pressed="false">Record</button>
+</header>
+<main>
+  <section>
+    <div class="top"><h2>Wrist</h2><button id="face">Face forward</button></div>
+    <canvas id="wrist" height="300" role="img" aria-label="Live 3D view of the wrist"></canvas>
+    <p class="note">Point your arm at the screen, then press Face forward.</p>
+  </section>
+  <section>
+    <div class="top"><h2>Air drawing</h2><span id="pen" class="note">Pen up</span><button id="center">Center</button><button id="clear">Clear</button></div>
+    <canvas id="draw" height="340" role="img" aria-label="Air drawing canvas"></canvas>
+    <p class="note">Move your hand to steer. Hold thumb and index finger together to draw. Double tap your middle finger to clear.</p>
+  </section>
+  <section>
+    <div class="top"><h2>Gestures</h2></div>
+    <div id="big" aria-live="polite">None yet</div>
+    <ul id="log"></ul>
+  </section>
+  <section class="wide">
+    <div class="top"><h2>Turn rate, last 5 seconds (degrees per second)</h2>
+      <span class="key"><i style="background:var(--s1)"></i>X <b id="gx">0</b></span>
+      <span class="key"><i style="background:var(--s2)"></i>Y <b id="gy">0</b></span>
+      <span class="key"><i style="background:var(--s3)"></i>Z <b id="gz">0</b></span></div>
+    <canvas id="gyro" height="130" role="img" aria-label="Turn rate chart"></canvas>
+  </section>
+  <section class="wide">
+    <div class="top"><h2>Muscle signals, last 4 seconds</h2><span id="got" class="note"></span></div>
+    <canvas id="emg" height="400" role="img" aria-label="Eight muscle signal channels"></canvas>
+    <p class="note" id="emgnote"></p>
+  </section>
+</main>
+<div id="toast" role="alert" hidden></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const C = {};
+const colors = () => { for (const n of ["surface", "line", "ink", "ink2", "s1", "s2", "s3", "skin", "skin2"]) C[n] = css("--" + n); };
+colors();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { colors(); buttons(); });
+
+let phase = "off", on = [], recording = "", toastTimer;
+function toast(text) {
+  $("toast").textContent = text; $("toast").hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; }, 6000);
+}
+async function post(name, body = {}) {
+  try {
+    const r = await fetch("/api/" + name, { method: "POST", headers: { "X-Neural-Band": "1" }, body: JSON.stringify(body) });
+    if (!r.ok) toast((await r.json().catch(() => ({}))).error || "That did not work.");
+  } catch { toast("The dashboard program is not running."); }
+}
+const wanted = () => ["connecting", "live", "retrying"].includes(phase);
+$("connect").onclick = () => post("connect", { on: !wanted() });
+$("muscle").onclick = () => post("muscle", { on: !on.includes("emg") });
+$("buzz").onclick = () => post("buzz");
+$("record").onclick = () => post("record", { on: !recording, label: $("label").value });
+function buttons() {
+  const live = phase === "live", replay = phase === "replay", muscle = on.includes("emg");
+  $("dot").style.background = css({ live: "--good", replay: "--s1", retrying: "--bad", connecting: "--warn" }[phase] || "--ink2");
+  $("connect").textContent = wanted() ? "Disconnect" : "Connect";
+  $("connect").disabled = replay;
+  $("muscle").disabled = $("buzz").disabled = !live;
+  $("record").disabled = !(live || replay || recording);
+  $("muscle").setAttribute("aria-pressed", muscle);
+  $("record").textContent = recording ? "Stop recording" : "Record";
+  $("record").setAttribute("aria-pressed", !!recording);
+  $("emgnote").textContent = muscle
+    ? "One row per sensor on the band. Slow drift is filtered out (20 Hz high-pass). Breaks are data that never arrived."
+    : "Off. Connect, then press Muscle data to turn it on.";
+}
+
+// ---- events
+const facts = {};
+const showFacts = () => { $("facts").textContent = [facts.battery, facts.rssi, facts.build].filter(Boolean).join(" · "); };
+const handlers = {
+  status(e) {
+    phase = e.phase; $("text").textContent = e.text;
+    if (phase !== "live" && phase !== "replay") { on = []; penUp(); lastGyro = null; }
+    buttons();
+  },
+  streams(e) { on = e.on; buttons(); },
+  battery(e) { facts.battery = `Battery ${e.percent}%${e.charging ? ", charging" : ""}`; showFacts(); },
+  rssi(e) { facts.rssi = `Signal ${e.dbm} dBm`; showFacts(); },
+  device(e) { facts.build = `Firmware ${e.build}`; showFacts(); },
+  notice(e) { toast(e.text); },
+  recording(e) { if (recording && !e.path) toast("Saved to " + recording); recording = e.path; buttons(); },
+  gesture, gyro, quat, emg,
+};
+
+// ---- gestures
+const words = { doubletap: "double tap", up: "swipe up", down: "swipe down", left: "swipe left", right: "swipe right",
+  swipeIn: "swipe in", swipeOut: "swipe out", press: "pinch", release: "let go" };
+function gesture(e) {
+  const name = `${e.finger} ${words[e.action] || e.action}`.replace(/^./, c => c.toUpperCase());
+  if (e.action !== "release") $("big").textContent = name;
+  const row = document.createElement("li"), time = document.createElement("time");
+  time.textContent = new Date().toLocaleTimeString();
+  row.append(name, time); $("log").prepend(row);
+  while ($("log").children.length > 60) $("log").lastChild.remove();
+  if (e.finger === "index" && e.action === "press") { pen = true; strokes.push([[cursor.x, cursor.y]]); $("pen").textContent = "Drawing"; }
+  if (e.finger === "index" && e.action === "release") penUp();
+  if (e.finger === "middle" && (e.action === "doubletap" || e.derived === "doubleTap")) clear();
+}
+
+// ---- motion. Axes follow band-core (896kb, MIT): the forearm is y; measured on one right wrist.
+let q = null, yaw = 0, faced = false, pen = false, strokes = [], cursor = { x: 0, y: 0 }, lastGyro = null;
+const bias = [0, 0, 0], SCALE = 0.07, history = [];
+function penUp() { pen = false; $("pen").textContent = "Pen up"; }
+function clear() { strokes = pen ? [[[cursor.x, cursor.y]]] : []; }
+function quat(e) {
+  const n = Math.hypot(...e.q);
+  if (n > 0.5) { q = e.q.map(v => v / n); if (!faced) face(); }
+}
+function turn([a, b, c]) {  // band frame -> room frame
+  const [w, x, y, z] = q;
+  return [(1 - 2*(y*y + z*z))*a + 2*(x*y - w*z)*b + 2*(x*z + w*y)*c,
+          2*(x*y + w*z)*a + (1 - 2*(x*x + z*z))*b + 2*(y*z - w*x)*c,
+          2*(x*z - w*y)*a + 2*(y*z + w*x)*b + (1 - 2*(x*x + y*y))*c];
+}
+function face() { if (!q) return; const f = turn([0, 1, 0]); yaw = Math.atan2(f[0], f[1]); faced = true; }
+$("face").onclick = face;
+$("center").onclick = () => { cursor = { x: 0, y: 0 }; penUp(); };
+$("clear").onclick = clear;
+const clamp = v => Math.max(-1, Math.min(1, v));
+function gyro(e) {
+  const dt = lastGyro === null ? 0 : (e.t_us - lastGyro) / 1e6; lastGyro = e.t_us;
+  if (dt > 0 && dt < 0.05 && !pen && e.xyz.every((v, i) => Math.abs(v - bias[i]) < 45)) {
+    const k = 1 - Math.exp(-dt / 2);  // learn the resting offset while still
+    e.xyz.forEach((v, i) => { bias[i] += (v - bias[i]) * k; });
+  }
+  const r = e.xyz.map((v, i) => (v - bias[i]) * SCALE), now = performance.now();
+  history.push({ t: now, r });
+  while (history[0].t < now - 5200) history.shift();
+  if (!(dt > 0 && dt < 0.15)) return;
+  let roll = -11.3 * Math.PI / 180;
+  if (q) {
+    const [w, x, y, z] = q, ux = 2*(x*z - w*y), uz = 1 - 2*(x*x + y*y);
+    if (Math.hypot(ux, uz) > 0.3) roll = Math.atan2(ux, uz);
+  }
+  const s = Math.sin(roll), c = Math.cos(roll), a = c*r[0] - s*r[2], b = s*r[0] + c*r[2];
+  cursor.x = clamp(cursor.x + (0.6115*a - 0.7912*b) * dt / 25);
+  cursor.y = clamp(cursor.y + (0.7912*a + 0.6115*b) * dt / 25);
+  if (pen) strokes.at(-1).push([cursor.x, cursor.y]);
+}
+
+// ---- muscle data: a ring of filtered samples, NaN where nothing arrived
+const N = 8192, HP = Math.exp(-2 * Math.PI * 20 / 2048);
+const ring = Array.from({ length: 8 }, () => new Float32Array(N).fill(NaN));
+const prev = new Float32Array(8), filt = new Float32Array(8);
+let seq = null, head = 0, batches = [], scale = 50;
+function emg(e) {
+  const raw = atob(e.raw);
+  let gap = seq === null ? 0 : e.seq - seq - 1, fresh = seq === null || gap !== 0;
+  if (gap < 0 || gap * 16 > N) { ring.forEach(r => r.fill(NaN)); batches = []; gap = 0; }
+  for (let i = 0; i < gap * 16; i++, head++) for (const r of ring) r[head % N] = NaN;
+  seq = e.seq; batches.push(seq);
+  while (batches[0] < seq - 640) batches.shift();
+  for (let s = 0; s < 16; s++, head++) for (let c = 0; c < 8; c++) {
+    const i = (s * 8 + c) * 2, v = raw.charCodeAt(i) | raw.charCodeAt(i + 1) << 8;
+    filt[c] = fresh && s === 0 ? 0 : HP * (filt[c] + v - prev[c]);
+    prev[c] = v; ring[c][head % N] = filt[c];
+  }
+}
+
+// ---- drawing
+function canvas(id) {
+  const el = $(id), ratio = devicePixelRatio || 1, w = el.clientWidth, h = +(el.dataset.h ||= el.getAttribute("height"));
+  const pw = Math.round(w * ratio), ph = Math.round(h * ratio);
+  if (el.width !== pw || el.height !== ph) { el.width = pw; el.height = ph; el.style.height = h + "px"; }
+  const g = el.getContext("2d");
+  g.setTransform(ratio, 0, 0, ratio, 0, 0); g.clearRect(0, 0, w, h);
+  g.font = "12px system-ui"; g.lineJoin = g.lineCap = "round"; g.textAlign = "left";
+  return [g, w, h];
+}
+function box(x, y0, y1, z, color) {
+  const p = [[-x,y0,-z],[x,y0,-z],[x,y1,-z],[-x,y1,-z],[-x,y0,z],[x,y0,z],[x,y1,z],[-x,y1,z]];
+  return [[0,1,2,3],[4,5,6,7],[0,1,5,4],[2,3,7,6],[1,2,6,5],[0,3,7,4]].map(f => ({ points: f.map(i => p[i]), color }));
+}
+// Parts from elbow to fingertips; each part's faces are sorted, then the parts by depth.
+const ARM = [box(.34, -1.7, -.65, .26, "skin"), box(.4, -.65, -.3, .32, "s1"), box(.32, -.3, 0, .22, "skin"),
+             box(.42, 0, .75, .12, "skin2"), box(.36, .75, 1.4, .08, "skin2")];
+function drawWrist() {
+  const [g, w, h] = canvas("wrist");
+  if (!q) { g.fillStyle = C.ink2; g.fillText("Waiting for motion", 4, 16); return; }
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), size = Math.min(w, h) / 3.9, ct = Math.cos(.45), st = Math.sin(.45);
+  const byDepth = (a, b) => b.depth - a.depth;
+  const parts = ARM.map(part => {
+    const faces = part.map(f => {
+      let depth = 0;
+      const pts = f.points.map(p => {
+        const [x, y, z] = turn(p), X = cy*x - sy*y, Y = sy*x + cy*y;
+        depth += (Y*ct - z*st) / 4;
+        return [w/2 + X*size, h/2 - (z*ct + Y*st)*size];
+      });
+      return { pts, depth, color: f.color };
+    }).sort(byDepth);
+    return { faces, depth: faces.reduce((sum, f) => sum + f.depth, 0) / faces.length };
+  }).sort(byDepth);
+  g.strokeStyle = C.surface; g.lineWidth = 1.5;
+  for (const { faces } of parts) for (const f of faces) {
+    g.beginPath(); f.pts.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath();
+    g.fillStyle = C[f.color]; g.fill(); g.stroke();
+  }
+}
+function drawAir() {
+  const [g, w, h] = canvas("draw"), r = Math.min(w/2, h/2) - 10, X = x => w/2 + x * r * Math.min(1.9, (w/2 - 10)/r), Y = y => h/2 - y * r;
+  g.strokeStyle = C.line; g.lineWidth = 1; g.strokeRect(.5, .5, w - 1, h - 1);
+  g.strokeStyle = C.s1; g.lineWidth = 4;
+  for (const line of strokes) { g.beginPath(); line.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke(); }
+  g.beginPath(); g.arc(X(cursor.x), Y(cursor.y), pen ? 7 : 9, 0, 7); g.lineWidth = 2;
+  g.strokeStyle = g.fillStyle = C.ink; pen ? g.fill() : g.stroke();
+}
+function drawGyro() {
+  const [g, w, h] = canvas("gyro"), now = performance.now(), left = 46;
+  const peak = history.reduce((m, p) => Math.max(m, ...p.r.map(Math.abs)), 100), top = Math.ceil(peak / 100) * 100;
+  const Y = v => h/2 - v / top * (h/2 - 8);
+  g.textAlign = "right"; g.lineWidth = 1; g.strokeStyle = C.line; g.fillStyle = C.ink2;
+  for (const v of [top, 0, -top]) { g.beginPath(); g.moveTo(left, Y(v)); g.lineTo(w, Y(v)); g.stroke(); g.fillText(v, left - 6, Y(v) + 4); }
+  g.lineWidth = 2;
+  ["s1", "s2", "s3"].forEach((color, i) => {
+    g.strokeStyle = C[color]; g.beginPath();
+    let last = -Infinity;
+    for (const p of history) {
+      const x = w - (now - p.t) / 5000 * (w - left);
+      if (x < left) continue;
+      p.t - last < 400 ? g.lineTo(x, Y(p.r[i])) : g.moveTo(x, Y(p.r[i]));
+      last = p.t;
+    }
+    g.stroke();
+  });
+}
+function drawEmg() {
+  const [g, w, h] = canvas("emg"), row = h / 8, left = 70, right = 70, cols = Math.max(1, Math.floor(w - left - right));
+  if (seq === null) { g.fillStyle = C.ink2; g.fillText("No muscle data yet", 4, 16); return; }
+  const peaks = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (let c = 0; c < 8; c++) {
+    const mid = row * (c + .5), k = row * .46 / scale;
+    g.fillStyle = C.ink2; g.textAlign = "left"; g.fillText("Sensor " + (c + 1), 4, mid + 4);
+    g.fillStyle = C.line; g.fillRect(left, mid, cols, 1);
+    g.fillStyle = C.s1;
+    for (let x = 0; x < cols; x++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = Math.floor(x*N/cols), end = Math.max(i + 1, Math.floor((x + 1)*N/cols)); i < end; i++) {
+        const v = ring[c][(head + i) % N]; if (v < lo) lo = v; if (v > hi) hi = v;
+      }
+      if (hi < lo) continue;
+      peaks[c] = Math.max(peaks[c], hi, -lo);
+      const a = Math.min(row*.48, hi*k), b = Math.max(-row*.48, lo*k);
+      g.fillRect(left + x, mid - a, 1, Math.max(1, a - b));
+    }
+    let sum = 0, n = 0;
+    for (let i = 1; i <= 1024; i++) { const v = ring[c][(head - i + N) % N]; if (v === v) { sum += v*v; n++; } }
+    g.fillStyle = C.ink; g.textAlign = "right"; if (n) g.fillText(Math.sqrt(sum/n).toFixed(0), w - 4, mid + 4);
+  }
+  const peak = peaks.sort((a, b) => a - b)[5];  // two noisy sensors may clip, not squash the rest
+  scale = Math.max(20, peak > scale ? peak : scale*.99 + peak*.01);
+  const share = Math.round(100 * batches.length / (batches.at(-1) - batches[0] + 1));
+  $("got").textContent = on.includes("emg") ? `${share}% of data arriving · row height ±${Math.round(scale)} counts · right: average strength` : "Stopped";
+}
+setInterval(() => { const r = history.at(-1)?.r || [0, 0, 0]; ["gx", "gy", "gz"].forEach((id, i) => { $(id).textContent = Math.round(r[i]); }); }, 200);
+
+buttons();
+const source = new EventSource("/events");
+source.onmessage = m => { for (const e of JSON.parse(m.data)) if (Object.hasOwn(handlers, e.type)) handlers[e.type](e); };
+source.onerror = () => handlers.status({ phase: "off", text: "The dashboard program stopped. Start it again." });
+(function frame() { drawWrist(); drawAir(); drawGyro(); drawEmg(); requestAnimationFrame(frame); })();
+</script>
+</html>
